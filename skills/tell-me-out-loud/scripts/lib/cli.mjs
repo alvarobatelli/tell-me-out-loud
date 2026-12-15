@@ -1,0 +1,181 @@
+// The tell-me-out-loud command line: read any text out loud with the system voice or an online voice.
+// run(argv, runtime) is the whole program; tests hand it a runtime with a fake voice and no sound.
+import "./quiet.mjs";
+import { PROVIDERS } from "../providers/index.mjs";
+import { NoSystemVoiceError, ProviderError } from "../providers/errors.mjs";
+import { ConfigError, KEY_URL, PROVIDER_IDS, getKey, loadConfig, saveConfig, setField, KEY_ENV } from "./config.mjs";
+import { asProviderError, withTimeout } from "./deadline.mjs";
+import { openKeyFile } from "./editor.mjs";
+import { t } from "./i18n.mjs";
+import { play, stop } from "./play.mjs";
+import { SpeakError, TIMEOUT_MS, repeat, speak } from "./speak.mjs";
+import { listVoicesCached, pickVoice } from "./voices.mjs";
+
+// The recordings of this program live in their own folder inside the shared settings folder, so
+// "repeat" never plays what voice-recap said last. Only the last 5 requests are kept, whatever
+// keep_audio says for voice-recap (the person's setting is never changed).
+const STORE = "out-loud";
+const KEEP_AUDIO = 5;
+
+// Options each command accepts. Anything else is refused out loud, never ignored.
+const OPTIONS = {
+  speak: ["lang", "provider", "voice"], test: ["lang", "provider", "voice"],
+  voices: ["provider", "lang"], key: ["lang"], config: [], stop: [], repeat: [],
+};
+
+function parseFlags(command, args) {
+  const allowed = OPTIONS[command] ?? [], flags = {}, rest = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!a.startsWith("--")) { rest.push(a); continue; }
+    const name = a.slice(2);
+    if (!allowed.includes(name)) throw new ConfigError(`unknown option ${a} for "${command}"` + (allowed.length ? ` (allowed: ${allowed.map((n) => "--" + n).join(", ")})` : ""), "bad_option");
+    const value = args[++i];
+    if (value === undefined || value.startsWith("--")) throw new ConfigError(`option ${a} needs a value`, "bad_option");
+    flags[name] = value;
+  }
+  return { flags, rest };
+}
+
+const langOf = (cfg, flags) => flags.lang ?? (cfg.language !== "auto" ? cfg.language : "en");
+
+// --provider and --voice change this one request only: nothing is saved.
+function withOverrides(cfg, flags) {
+  let c = cfg;
+  if (flags.provider !== undefined) {
+    if (!PROVIDER_IDS.includes(flags.provider)) throw new ConfigError(`unknown provider "${flags.provider}". Choose one of: ${PROVIDER_IDS.join(", ")}`, "bad_option");
+    c = setField(c, "provider", flags.provider);
+  }
+  if (flags.voice !== undefined) c = setField(c, `voices.${c.provider}.${langOf(cfg, flags)}`, flags.voice);
+  return c;
+}
+
+async function readStdin() {
+  if (process.stdin.isTTY) return "";
+  const chunks = [];
+  for await (const c of process.stdin) chunks.push(c);
+  return Buffer.concat(chunks).toString("utf8").replace(/^﻿/, "");
+}
+
+const out = (s) => process.stdout.write(s + "\n");
+const fail = (s) => { process.stderr.write(s + "\n"); process.exitCode = 1; };
+
+// First line says what really happened (spoken, or only recorded), then the notes.
+function report(lang, r) {
+  out(t(lang, r.played ? "played" : "not_played", { chars: r.chars, provider: r.provider, voice: r.voice }));
+  for (const n of r.notes) out(n);
+}
+
+// One request: the text, the person's settings (plus the flags of this request), this program's folder.
+const say = (text, lang, cfg, flags, rt) => speak({
+  text, lang, cfg: { ...withOverrides(cfg, flags), keep_audio: KEEP_AUDIO },
+  providers: rt.providers, play: rt.play, store: STORE,
+});
+
+async function cmdSpeak(cfg, flags, rt) {
+  const text = await readStdin();
+  const r = await say(text, flags.lang, cfg, flags, rt);
+  report(cfg.language !== "auto" ? cfg.language : flags.lang, r);
+}
+
+async function cmdVoices(cfg, flags, rt) {
+  const id = flags.provider ?? cfg.provider;
+  const mod = rt.providers[id];
+  if (!mod) throw new ConfigError(`unknown provider "${id}". Choose one of: ${PROVIDER_IDS.join(", ")}`, "bad_option");
+  const lang = flags.lang ?? (cfg.language !== "auto" ? cfg.language : "en");
+  const key = id === "system" ? null : getKey(id);
+  let list;
+  try {
+    if (id !== "system" && !key) throw new ProviderError("no_key");
+    list = await listVoicesCached(id, lang, () => withTimeout(TIMEOUT_MS, (signal) =>
+      mod.listVoices({ lang, key: key?.value, keyName: key?.name, fetch: globalThis.fetch, signal })));
+  } catch (e) {
+    if (e instanceof NoSystemVoiceError) throw e;
+    throw asProviderError(e, key?.value, id);
+  }
+  const first = pickVoice(list, lang);
+  const matches = (v) => first && v.lang.toLowerCase().split("-")[0] === lang.toLowerCase().split("-")[0];
+  const sorted = [...list.filter(matches), ...list.filter((v) => !matches(v))];
+  if (sorted.length === 0 || !first) out(t(lang, "voices_none", { lang }));
+  for (const v of sorted.slice(0, 50)) out(`${v.id}\t${v.name}\t${v.lang}`);
+  if (sorted.length > 50) out(t(lang, "voices_more", { count: sorted.length - 50 }));
+}
+
+function cmdConfig(cfg, rest) {
+  if (rest[0] === "set") {
+    if (rest.length < 3) throw new ConfigError("usage: config set <field> <value>", "bad_option");
+    const value = rest.slice(2).join(" ");
+    saveConfig(setField(cfg, rest[1], value));
+    return out(t(cfg.language, "config_saved", { field: rest[1], value }));
+  }
+  if (cfg.broken) out(t(cfg.language, "config_broken"));
+  for (const f of ["provider", "language", "speed", "style"]) out(`${f}: ${cfg[f]}`);
+  out(`voices: ${JSON.stringify(cfg.voices)}`);
+  out("keys:");
+  for (const p of Object.keys(KEY_ENV)) {
+    const exp = PROVIDERS[p]?.experimental ? " (experimental)" : "";
+    const key = getKey(p);
+    const state = key ? `configured (${key.source === "file" ? "key file" : "environment"})` : "missing";
+    out(`  ${p}: ${state}${exp}`);
+  }
+  const using = (field) => PROVIDER_IDS.filter((p) => PROVIDERS[p]?.supports?.[field]).join(", ") || "none yet";
+  out(`speed is used by: ${using("speed")}`);
+  out(`style is used by: ${using("style")}`);
+}
+
+function cmdKey(cfg, flags, rest) {
+  const provider = rest[0];
+  if (!provider || !KEY_ENV[provider]) throw new ConfigError(`key needs a provider: ${Object.keys(KEY_ENV).join(", ")}`, "bad_option");
+  const lang = langOf(cfg, flags);
+  const r = openKeyFile(provider, { lang });
+  out(t(lang, r.opened ? "key_opened" : "key_manual", { file: r.file, line: r.line, url: KEY_URL[provider] }));
+}
+
+async function cmdRepeat(cfg, rt) {
+  const lang = cfg.language !== "auto" ? cfg.language : "en";
+  let r;
+  try {
+    r = await repeat({ store: STORE, play: rt.play });
+  } catch (e) {
+    if (e instanceof SpeakError && e.msgKey === "nothing_to_repeat") return out(t(lang, "nothing_to_repeat"));
+    throw e;
+  }
+  out(t(lang, r.played ? "repeated" : "no_player", { file: r.file }));
+}
+
+async function cmdTest(cfg, flags, rt) {
+  const lang = langOf(cfg, flags);
+  report(lang, await say(t(lang, "test_phrase"), lang, cfg, flags, rt));
+}
+
+async function main(argv, rt) {
+  const cfg = loadConfig();
+  if (!Object.hasOwn(OPTIONS, argv[0])) return fail(t(cfg.language, "usage")); // unknown command, with or without options
+  const isSet = argv[0] === "config" && argv[1] === "set"; // after "set", dashes belong to the value
+  const { flags, rest } = isSet ? { flags: {}, rest: argv.slice(1) } : parseFlags(argv[0], argv.slice(1));
+  switch (argv[0]) {
+    case "speak": return cmdSpeak(cfg, flags, rt);
+    case "voices": return cmdVoices(cfg, flags, rt);
+    case "config": return cmdConfig(cfg, rest);
+    case "key": return cmdKey(cfg, flags, rest);
+    case "test": return cmdTest(cfg, flags, rt);
+    case "repeat": return cmdRepeat(cfg, rt);
+    case "stop": return out(t(cfg.language, stop().stopped ? "stopped" : "nothing_playing"));
+    default: return fail(t(cfg.language, "usage"));
+  }
+}
+
+// The words for a failure. A ProviderError names the service that really failed.
+export function explain(e) {
+  const cfg = loadConfig();
+  const lang = cfg.language !== "auto" ? cfg.language : "en";
+  if (e instanceof ConfigError) return t(lang, e.msgKey, e.params);
+  if (e instanceof SpeakError) return t(lang, e.msgKey, e.params);
+  if (e instanceof NoSystemVoiceError) return t(lang, "no_system_voice", { text: "" });
+  if (e instanceof ProviderError) return t(lang, e.kind, { provider: e.provider ?? cfg.provider, detail: e.detail });
+  return t(lang, "unexpected", { detail: String(e?.message ?? e).slice(0, 160) });
+}
+
+export async function run(argv, rt = { providers: PROVIDERS, play }) {
+  try { await main(argv, rt); } catch (e) { fail(explain(e)); }
+}
