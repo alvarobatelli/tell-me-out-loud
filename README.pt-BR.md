@@ -1,28 +1,34 @@
-<!-- banner: docs/banner.jpg -->
-
 # tell-me-out-loud
+
+![tell-me-out-loud: seu agente de código lê qualquer coisa em voz alta](docs/banner.jpg)
 
 [English](README.md)
 
-**Seu agente de código lê qualquer coisa em voz alta. É só pedir e ouvir.**
+**Peça as notícias ao seu agente de código. Ouça enquanto faz o café.**
 
-Ler texto longo no terminal cansa. Notícias, resultados de pesquisa e respostas compridas se acumulam na tela, e você preferia ouvir enquanto se alonga, cozinha ou descansa os olhos.
+O seu agente encontra quase tudo, mas devolve tudo como um paredão de texto. Notícias, pesquisas e respostas longas se acumulam no terminal, e ler tudo isso prende os seus olhos na tela.
 
-Com o tell-me-out-loud você pede algo ao seu agente e ele lê para você, escrito para o ouvido: frases curtas, fontes ditas pelo nome, sem ler link nem código.
+Com o tell-me-out-loud você pede, e o seu agente lê para você, escrito para o ouvido: frases curtas, cada notícia com a fonte e a data, sem ler link nem código. Você se alonga, cozinha ou anda pela casa. Os links ficam no chat para depois.
 
-> "Notícias sobre energia solar, últimos 7 dias. Primeira: a prefeitura aprovou um plano para pôr painéis em 40 escolas, segundo a Reuters, na segunda-feira. Segunda: ..."
+> "Notícias de inteligência artificial, últimos 7 dias. Primeira: a OpenAI lançou o GPT-6.3 Astra na sexta-feira, dia 11, segundo a VentureBeat. Ele trabalha sozinho numa mesma tarefa por horas, às vezes por mais de um dia. Segunda: ..."
+>
+> (Trecho de um boletim real, de dezembro de 2026.)
 
-É uma skill de leitura em voz alta (text to speech) para Claude Code, Codex, Gemini CLI e outros agentes de código, com um modo de resumo de notícias.
+Notícias são o forte dele, mas ele lê o que você pedir: o resultado de uma pesquisa, uma resposta longa, um texto que você cola.
 
 ## Como funciona
 
 1. **Instale** no Claude Code (duas linhas, logo abaixo).
 2. **Peça** o que quer ouvir: "diga em voz alta as últimas notícias sobre energia solar".
-3. **Escute.** Em um ou dois minutos o agente lê as principais notícias, cada uma com a fonte e a data. A versão escrita, com os links, fica no chat.
+3. **Escute.** Em um ou dois minutos o agente lê de 3 a 5 notícias, cada uma com a fonte e a data, e pergunta se você quer saber mais de alguma. Diga "para" para cortar, ou "repete" para ouvir de novo.
+
+Ele nunca inventa notícia: sem fonte e data, a notícia não entra. Se o seu agente não consegue buscar na web, ele avisa em vez de chutar.
 
 Ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada, em qualquer país. Vozes melhores são opcionais.
 
 Ele nunca fala sozinho. Só fala quando você pede.
+
+É uma skill de leitura em voz alta (text to speech) para Claude Code, Codex, Gemini CLI e outros agentes de código, com um modo de resumo de notícias.
 
 ## Instalar
 

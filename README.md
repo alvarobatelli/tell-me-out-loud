@@ -1,28 +1,34 @@
-<!-- banner: docs/banner.jpg -->
-
 # tell-me-out-loud
+
+![tell-me-out-loud: your coding agent reads anything out loud. Ask and listen.](docs/banner.jpg)
 
 [Português (Brasil)](README.pt-BR.md)
 
-**Your coding agent reads anything out loud. Ask and listen.**
+**Ask your coding agent for the news. Listen while you make coffee.**
 
-Reading long text on a terminal is tiring. News, research results and long answers pile up on the screen, and you would rather listen to them while you stretch, cook or rest your eyes.
+Your agent can find almost anything, but it hands it back as a wall of text. News, research and long answers pile up in the terminal, and reading them keeps your eyes glued to the screen.
 
-With tell-me-out-loud you ask your agent for something, and it reads it to you, written for the ear: short sentences, sources named, no links or code read out.
+With tell-me-out-loud you ask, and your agent reads it to you, written for the ear: short sentences, every story with its source and date, no links or code read out. You stretch, cook or walk around. The links stay in the chat for later.
 
-> "News about solar energy, last 7 days. First: the city council approved a plan to put panels on 40 schools, according to Reuters on Monday. Second: ..."
+> "News about artificial intelligence, last 7 days. First: OpenAI launched GPT-6.3 Astra on Friday, December 11, according to VentureBeat. It can work on a single task for hours, sometimes for more than a day. Second: ..."
+>
+> (From a real briefing, December 2026.)
 
-It is a read out loud skill (text to speech) for Claude Code, Codex, Gemini CLI and other coding agents, with a news briefing mode.
+News is what it does best, but it reads anything you ask for: a research result, a long answer, a text you paste.
 
 ## How it works
 
 1. **Install it** in Claude Code (two lines, right below).
 2. **Ask** for what you want to hear: "tell me out loud the latest news about solar energy".
-3. **Listen.** In a minute or two your agent reads you the main stories, each with its source and date. The written version, with the links, stays in the chat.
+3. **Listen.** In a minute or two your agent reads you 3 to 5 stories, each with its source and date, and asks if you want more on any of them. Say "stop" to cut it, or "say it again" to hear it twice.
+
+It never makes news up: no source and date, no story. If your agent cannot search the web, it tells you so instead of guessing.
 
 It uses your computer's own voice: free, no account, nothing to set up, in any country. Nicer voices are optional.
 
 It never speaks on its own. It talks only when you ask.
+
+It is a read out loud skill (text to speech) for Claude Code, Codex, Gemini CLI and other coding agents, with a news briefing mode.
 
 ## Install
 
