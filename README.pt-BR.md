@@ -24,7 +24,7 @@ Notícias são o forte dele, mas ele lê o que você pedir: o resultado de uma p
 
 Ele nunca inventa notícia: sem fonte e data, a notícia não entra. Se o seu agente não consegue buscar na web, ele avisa em vez de chutar.
 
-Ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada, em qualquer país. Vozes melhores são opcionais.
+Ele usa a voz do seu próprio computador: grátis, sem conta, sem configurar nada, em qualquer país. Quer uma voz natural que continua grátis? Use o **Kokoro**, uma voz que roda no seu próprio computador (veja "Voz natural grátis: Kokoro" mais abaixo). Vozes online, com chave, são opcionais.
 
 Ele nunca fala sozinho. Só fala quando você pede.
 
@@ -66,7 +66,7 @@ E para controlar:
 | "Quais vozes em português existem?" | Ele lista algumas e você escolhe uma. |
 | "Fala um pouco mais rápido." | Muda a velocidade. |
 | "Volta para a voz normal." | Volta para a voz do seu computador. |
-| "Usa o meu Kokoro." / "Usa a minha voz local." | Usa uma voz que já roda no seu computador (veja "Já tem o Kokoro ou outra voz local?"). |
+| "Usa o meu Kokoro." / "Usa a minha voz local." | Usa uma voz que já roda no seu computador (veja "Voz natural grátis: Kokoro"). |
 
 ## Resumo de notícias
 
@@ -89,7 +89,100 @@ Em assuntos locais ele prefere fontes da sua região e da sua língua; em assunt
 
 Inglês e português em tudo: esta página, as mensagens do programa e as instruções para o seu agente. Ele fala na língua da sua conversa, ou na que você pedir ("fala em francês"), em qualquer língua que a voz escolhida tenha. Cada língua pode ter a sua voz.
 
+## Voz natural grátis: Kokoro (recomendado)
+
+A voz do seu computador funciona, mas pode soar robótica. O Kokoro é o jeito grátis de ter uma voz natural: um modelo de voz aberto (licença Apache) que roda no seu próprio computador.
+
+- **Grátis de verdade:** sem conta, sem chave, sem limite por mês.
+- **Privado:** o texto nunca sai do seu computador, e funciona offline (sem internet).
+- **Natural, em 9 idiomas:** inglês (EUA e Reino Unido), espanhol, francês, italiano, português (Brasil), hindi, japonês e chinês. [Ouça exemplos](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/SAMPLES.md).
+- **A troca:** ele usa a força do seu computador. Num notebook sem placa de vídeo, uma resposta curta leva uns 15 a 20 segundos para ficar pronta, e um boletim de notícias de 2 minutos, cerca de um minuto e meio.
+
+O tell-me-out-loud divide as configurações de voz com o voice-recap: se você configurar o Kokoro num, o outro também o usa.
+
+**Já tem o Kokoro?** Diga ao seu agente: **"usa o meu Kokoro"**. Ele o encontra e toca um teste.
+
+**Ainda não tem?** Escolha um dos dois caminhos abaixo. O seu agente pode fazer esses passos por você: é só pedir "instala o Kokoro para mim".
+
+**Opção A: com Docker (um comando).** Se você tem o [Docker](https://www.docker.com/), este comando sobe o Kokoro como um pequeno servidor no seu computador (use a imagem `-gpu` com `--gpus all` se tiver placa Nvidia):
+
+```bash
+docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+Depois diga ao seu agente: **"usa o meu Kokoro"**. Ele procura o servidor sozinho, passa a usá-lo, pergunta qual voz você prefere (por exemplo `pf_dora`, em português) e toca um teste. Funciona do mesmo jeito com qualquer servidor local que siga a API de voz da OpenAI; o endereço padrão é `http://127.0.0.1:8880/v1`.
+
+**Opção B: com Python (sem Docker).**
+
+1. Instale o pacote: `pip install -U kokoro-onnx`
+2. Baixe os dois arquivos do modelo (uns 350 MB juntos) para uma mesma pasta: [`kokoro-v1.0.onnx`](https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx) e [`voices-v1.0.bin`](https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin).
+3. Salve este adaptador curto como `kokoro_adapter.py` na mesma pasta:
+
+   ```python
+   """Adapter for the kokoro-onnx package (works with tell-me-out-loud and voice-recap).
+
+   Usage: python kokoro_adapter.py <model.onnx> <voices.bin>
+   Reads one JSON request per line on stdin, writes a WAV file, answers "ok".
+   """
+   import json
+   import sys
+   import wave
+
+   import numpy as np
+   from kokoro_onnx import Kokoro
+
+   kokoro = Kokoro(sys.argv[1], sys.argv[2])  # loaded once
+
+
+   def say(text):
+       sys.stdout.write(text + "\n")
+       sys.stdout.flush()
+
+
+   for raw in sys.stdin.buffer:
+       try:
+           req = json.loads(raw.decode("utf-8"))
+           samples, rate = kokoro.create(
+               req["text"],
+               voice=req.get("voice") or "af_heart",
+               speed=float(req.get("speed") or 1.0),
+               lang=(req.get("lang") or "en-us").lower(),
+           )
+           pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
+           with wave.open(req["out"], "wb") as wav:
+               wav.setnchannels(1)
+               wav.setsampwidth(2)
+               wav.setframerate(rate)
+               wav.writeframes(pcm.tobytes())
+           say("ok")
+       except Exception as exc:
+           say("error: " + str(exc).replace("\n", " ")[:300])
+   ```
+
+4. Diga ao seu agente: **"usa o meu Kokoro com o adaptador"**. Ele mostra o comando exato e espera o seu sim antes de gravá-lo no `config.json` (pasta `.voice-recap` dentro da sua pasta de usuário), assim:
+
+   ```json
+   {
+     "provider": "local-command",
+     "local": {
+       "command": ["/caminho/para/python", "/caminho/para/kokoro_adapter.py", "/caminho/para/modelo.onnx", "/caminho/para/vozes.bin"]
+     }
+   }
+   ```
+
+Use o caminho completo do próprio `python` (`python.exe` no Windows). Arquivos `.bat` e `.cmd` são recusados no Windows. Depois escolha uma voz, por exemplo "usa a voz pf_dora".
+
+### Outras vozes locais
+
+**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O tell-me-out-loud o inicia uma vez por fala e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
+
+**Servidor com chave.** Se o seu servidor local pede chave, coloque-a em `LOCAL_TTS_API_KEY` (do mesmo jeito das outras chaves: arquivo `keys.env` ou variável de ambiente). A maioria dos servidores locais não pede.
+
+**Limite conhecido.** Com voz local, a fala só começa depois que o texto inteiro é gerado. Num computador sem placa de vídeo, um boletim de notícias longo (uns 2 minutos de áudio) pode levar cerca de um minuto e meio para ficar pronto. Começar a tocar mais cedo está previsto para a próxima versão do motor de voz. Para voltar, diga "volta para a voz normal" (ou cite outro serviço de voz).
+
 ## Usar uma voz melhor (colocar uma chave)
+
+Prefere grátis? O Kokoro (acima) dá uma voz natural sem chave nenhuma. A chave é para serviços de voz online.
 
 A "chave" é como uma senha que deixa o tell-me-out-loud usar um serviço de voz com a sua conta. O agente faz tudo, menos colar a chave:
 
@@ -117,91 +210,17 @@ Se um serviço falhar (sem crédito, sem internet, chave errada), ele lê com a 
 | Serviço de voz | Situação | Plano grátis | Observações |
 |---|---|---|---|
 | voz do computador (padrão) | testada no Windows | grátis, sem chave | A qualidade depende das vozes instaladas no seu computador. |
+| Kokoro e outras vozes locais | testado com o Kokoro | grátis de verdade, sem chave | **Voz natural grátis recomendada.** Roda no seu computador, funciona offline, o texto nunca sai dele. Veja "Voz natural grátis: Kokoro". |
 | MiniMax | testado | não | Pago. |
 | Google (Chirp 3 HD) | testado | grande | Exige conta no Google Cloud com faturamento. |
 | Gemini | experimental | sim, renova | No plano grátis o Google pode usar o seu texto para melhorar os produtos dele. Aceita dica de estilo. |
 | ElevenLabs | experimental | pequeno | A melhor qualidade de áudio. |
 | Mistral | experimental | não | Pago, o mais barato dos pagos. |
 | xAI | experimental | não confirmado | Barato. |
-| Voz local (Kokoro e outras) | novo na 0.2.0 | grátis, sem chave | Roda no seu computador, funciona offline, o texto nunca sai dele. Veja "Já tem o Kokoro ou outra voz local?". |
 
 Preços e planos grátis mudam: confira a página de cada serviço. **Experimental** quer dizer que foi feito a partir da documentação do serviço e testado sem internet, mas ainda não com uma chave de verdade; se falhar, o tell-me-out-loud volta para a voz do seu computador.
 
 **Privacidade.** Com qualquer serviço que não seja a voz do seu computador ou uma voz local, o texto é enviado a esse serviço. Se o que você pede para ouvir parecer privado (um e-mail, um documento pessoal), o seu agente avisa uma vez e oferece a voz do computador. Ele nunca lê em voz alta chaves, senhas ou números de documento. Cada pedido também fica salvo como arquivo de áudio no seu próprio computador, na pasta `.voice-recap/out-loud` dentro da sua pasta de usuário; os últimos 5 são mantidos. Para apagar, apague essa pasta `out-loud`.
-
-## Já tem o Kokoro ou outra voz local?
-
-Se você já tem uma voz rodando no seu próprio computador, o tell-me-out-loud pode usá-la. É grátis, não precisa de chave, funciona offline (sem internet) e o texto nunca sai do seu computador. Serve para o Kokoro e para qualquer outro texto-para-voz local (TTS local) que gere um arquivo de som, como o Piper. Ele divide as configurações de voz com o voice-recap: se você configurar uma voz local num, o outro também a usa.
-
-**Opção A: um servidor (o jeito fácil).** Muitas vozes locais rodam como um pequeno servidor no seu computador. Para o Kokoro, um comando sobe ele (precisa do Docker; use a imagem `-gpu` com `--gpus all` se tiver placa Nvidia):
-
-```bash
-docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
-```
-
-Depois diga ao seu agente: **"usa o meu Kokoro"**. Ele procura o servidor sozinho (`config detect-local`), troca o serviço de voz para `local-server`, pergunta qual voz você prefere (por exemplo `pf_dora`, em português) e toca um teste. Funciona com qualquer servidor local que fale a mesma língua da API de voz da OpenAI; o endereço padrão é `http://127.0.0.1:8880/v1`.
-
-**Opção B: o seu próprio script.** Se você tem o pacote Python `kokoro-onnx` (o arquivo de modelo `.onnx` e o de vozes `.bin`), salve este adaptador curto como `kokoro_adapter.py`:
-
-```python
-"""Adapter for the kokoro-onnx package (works with tell-me-out-loud and voice-recap).
-
-Usage: python kokoro_adapter.py <model.onnx> <voices.bin>
-Reads one JSON request per line on stdin, writes a WAV file, answers "ok".
-"""
-import json
-import sys
-import wave
-
-import numpy as np
-from kokoro_onnx import Kokoro
-
-kokoro = Kokoro(sys.argv[1], sys.argv[2])  # loaded once
-
-
-def say(text):
-    sys.stdout.write(text + "\n")
-    sys.stdout.flush()
-
-
-for raw in sys.stdin.buffer:
-    try:
-        req = json.loads(raw.decode("utf-8"))
-        samples, rate = kokoro.create(
-            req["text"],
-            voice=req.get("voice") or "af_heart",
-            speed=float(req.get("speed") or 1.0),
-            lang=(req.get("lang") or "en-us").lower(),
-        )
-        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
-        with wave.open(req["out"], "wb") as wav:
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(rate)
-            wav.writeframes(pcm.tobytes())
-        say("ok")
-    except Exception as exc:
-        say("error: " + str(exc).replace("\n", " ")[:300])
-```
-
-Depois peça ao seu agente para usá-lo. Ele mostra o comando exato e espera o seu sim antes de gravá-lo no `config.json` (pasta `.voice-recap` dentro da sua pasta de usuário), assim:
-
-```json
-{
-  "provider": "local-command",
-  "local": {
-    "command": ["/caminho/para/python", "/caminho/para/kokoro_adapter.py", "/caminho/para/modelo.onnx", "/caminho/para/vozes.bin"]
-  }
-}
-```
-
-Use o caminho completo do próprio `python` (`python.exe` no Windows). Arquivos `.bat` e `.cmd` são recusados no Windows. Depois escolha uma voz, por exemplo `voices.local-command.pt-BR pf_dora`.
-
-**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O tell-me-out-loud o inicia uma vez por fala e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
-
-**Servidor com chave.** Se o seu servidor local pede chave, coloque-a em `LOCAL_TTS_API_KEY` (do mesmo jeito das outras chaves: arquivo `keys.env` ou variável de ambiente). A maioria dos servidores locais não pede.
-
-**Limite conhecido.** Com voz local, a fala só começa depois que o texto inteiro é gerado. Num computador sem placa de vídeo, um boletim de notícias longo (uns 2 minutos de áudio) pode levar cerca de um minuto e meio para ficar pronto. Começar a tocar mais cedo está previsto para a próxima versão do motor de voz. Para voltar, diga "volta para a voz normal" (ou cite outro serviço de voz).
 
 ## Funciona muito bem com o voice-recap
 
