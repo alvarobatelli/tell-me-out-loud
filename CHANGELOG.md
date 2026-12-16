@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Local voices, free and with no key: `local-server` speaks with a voice server that already runs on your computer and follows the OpenAI `audio/speech` protocol, such as Kokoro-FastAPI; `local-command` speaks with a program you already have (for example a Kokoro script), started once per speech. The text never leaves your computer. The server address (this computer only) and model are set with `config set local.url` and `config set local.model`; the program command is saved only by editing `config.json`, after you have seen it and said yes.
+- `config detect-local` looks for a voice server at the usual address (127.0.0.1, port 8880) and saves nothing.
+- `config show` lists the local address, model and whether a local command is set (never the command itself), and `voices` and `key` know the local voices.
+- `LOCAL_TTS_API_KEY`: an optional key for local servers that ask for one.
+- SKILL.md steps for the agent ("use my Kokoro", "use my local voice") and a README section, in English and Portuguese, "Already running Kokoro or another local voice?".
+
+### Changed
+
+- The voice engine is a checked copy of voice-recap 0.5.0 (this version needs it). Local voices get a time budget of 15 s plus 100 ms per character of the whole text, up to 300 s; their parts are made one at a time, so the speech starts only after the whole text is made. Without a graphics card, a long news briefing can take about a minute and a half to start. Starting sooner is planned.
+- A voice list is cached per server address.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

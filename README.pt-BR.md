@@ -66,6 +66,7 @@ E para controlar:
 | "Quais vozes em português existem?" | Ele lista algumas e você escolhe uma. |
 | "Fala um pouco mais rápido." | Muda a velocidade. |
 | "Volta para a voz normal." | Volta para a voz do seu computador. |
+| "Usa o meu Kokoro." / "Usa a minha voz local." | Usa uma voz que já roda no seu computador (veja "Já tem o Kokoro ou outra voz local?"). |
 
 ## Resumo de notícias
 
@@ -122,10 +123,85 @@ Se um serviço falhar (sem crédito, sem internet, chave errada), ele lê com a 
 | ElevenLabs | experimental | pequeno | A melhor qualidade de áudio. |
 | Mistral | experimental | não | Pago, o mais barato dos pagos. |
 | xAI | experimental | não confirmado | Barato. |
+| Voz local (Kokoro e outras) | novo na 0.2.0 | grátis, sem chave | Roda no seu computador, funciona offline, o texto nunca sai dele. Veja "Já tem o Kokoro ou outra voz local?". |
 
 Preços e planos grátis mudam: confira a página de cada serviço. **Experimental** quer dizer que foi feito a partir da documentação do serviço e testado sem internet, mas ainda não com uma chave de verdade; se falhar, o tell-me-out-loud volta para a voz do seu computador.
 
-**Privacidade.** Com qualquer serviço que não seja a voz do seu computador, o texto é enviado a esse serviço. Se o que você pede para ouvir parecer privado (um e-mail, um documento pessoal), o seu agente avisa uma vez e oferece a voz do computador. Ele nunca lê em voz alta chaves, senhas ou números de documento. Cada pedido também fica salvo como arquivo de áudio no seu próprio computador, na pasta `.voice-recap/out-loud` dentro da sua pasta de usuário; os últimos 5 são mantidos. Para apagar, apague essa pasta `out-loud`.
+**Privacidade.** Com qualquer serviço que não seja a voz do seu computador ou uma voz local, o texto é enviado a esse serviço. Se o que você pede para ouvir parecer privado (um e-mail, um documento pessoal), o seu agente avisa uma vez e oferece a voz do computador. Ele nunca lê em voz alta chaves, senhas ou números de documento. Cada pedido também fica salvo como arquivo de áudio no seu próprio computador, na pasta `.voice-recap/out-loud` dentro da sua pasta de usuário; os últimos 5 são mantidos. Para apagar, apague essa pasta `out-loud`.
+
+## Já tem o Kokoro ou outra voz local?
+
+Se você já tem uma voz rodando no seu próprio computador, o tell-me-out-loud pode usá-la. É grátis, não precisa de chave, funciona offline (sem internet) e o texto nunca sai do seu computador. Serve para o Kokoro e para qualquer outro texto-para-voz local (TTS local) que gere um arquivo de som, como o Piper. Ele divide as configurações de voz com o voice-recap: se você configurar uma voz local num, o outro também a usa.
+
+**Opção A: um servidor (o jeito fácil).** Muitas vozes locais rodam como um pequeno servidor no seu computador. Para o Kokoro, um comando sobe ele (precisa do Docker; use a imagem `-gpu` com `--gpus all` se tiver placa Nvidia):
+
+```bash
+docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+Depois diga ao seu agente: **"usa o meu Kokoro"**. Ele procura o servidor sozinho (`config detect-local`), troca o serviço de voz para `local-server`, pergunta qual voz você prefere (por exemplo `pf_dora`, em português) e toca um teste. Funciona com qualquer servidor local que fale a mesma língua da API de voz da OpenAI; o endereço padrão é `http://127.0.0.1:8880/v1`.
+
+**Opção B: o seu próprio script.** Se você tem o pacote Python `kokoro-onnx` (o arquivo de modelo `.onnx` e o de vozes `.bin`), salve este adaptador curto como `kokoro_adapter.py`:
+
+```python
+"""Adapter for the kokoro-onnx package (works with tell-me-out-loud and voice-recap).
+
+Usage: python kokoro_adapter.py <model.onnx> <voices.bin>
+Reads one JSON request per line on stdin, writes a WAV file, answers "ok".
+"""
+import json
+import sys
+import wave
+
+import numpy as np
+from kokoro_onnx import Kokoro
+
+kokoro = Kokoro(sys.argv[1], sys.argv[2])  # loaded once
+
+
+def say(text):
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+for raw in sys.stdin.buffer:
+    try:
+        req = json.loads(raw.decode("utf-8"))
+        samples, rate = kokoro.create(
+            req["text"],
+            voice=req.get("voice") or "af_heart",
+            speed=float(req.get("speed") or 1.0),
+            lang=(req.get("lang") or "en-us").lower(),
+        )
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
+        with wave.open(req["out"], "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(rate)
+            wav.writeframes(pcm.tobytes())
+        say("ok")
+    except Exception as exc:
+        say("error: " + str(exc).replace("\n", " ")[:300])
+```
+
+Depois peça ao seu agente para usá-lo. Ele mostra o comando exato e espera o seu sim antes de gravá-lo no `config.json` (pasta `.voice-recap` dentro da sua pasta de usuário), assim:
+
+```json
+{
+  "provider": "local-command",
+  "local": {
+    "command": ["/caminho/para/python", "/caminho/para/kokoro_adapter.py", "/caminho/para/modelo.onnx", "/caminho/para/vozes.bin"]
+  }
+}
+```
+
+Use o caminho completo do próprio `python` (`python.exe` no Windows). Arquivos `.bat` e `.cmd` são recusados no Windows. Depois escolha uma voz, por exemplo `voices.local-command.pt-BR pf_dora`.
+
+**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O tell-me-out-loud o inicia uma vez por fala e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
+
+**Servidor com chave.** Se o seu servidor local pede chave, coloque-a em `LOCAL_TTS_API_KEY` (do mesmo jeito das outras chaves: arquivo `keys.env` ou variável de ambiente). A maioria dos servidores locais não pede.
+
+**Limite conhecido.** Com voz local, a fala só começa depois que o texto inteiro é gerado. Num computador sem placa de vídeo, um boletim de notícias longo (uns 2 minutos de áudio) pode levar cerca de um minuto e meio para ficar pronto. Começar a tocar mais cedo está previsto para a próxima versão do motor de voz. Para voltar, diga "volta para a voz normal" (ou cite outro serviço de voz).
 
 ## Funciona muito bem com o voice-recap
 
@@ -155,11 +231,11 @@ Depois abra uma nova sessão do Claude Code (ou rode `/reload-plugins` numa já 
 
 **Pasta de configuração compartilhada.** As configurações e as chaves ficam em `~/.voice-recap` (defina `VOICE_RECAP_HOME` para usar outra pasta), a mesma pasta do voice-recap, então uma configuração serve aos dois. As gravações do tell-me-out-loud vão para a subpasta `out-loud` (os últimos 5 pedidos, qualquer que seja o `keep_audio` do voice-recap, que nunca é alterado) e o "repete" toca o último pedido deste projeto, nunca o último resumo do voice-recap. Cada pedido falado também grava o `spoke.json`, então o voice-recap 0.4.0 ou mais novo não interrompe uma leitura longa com o resumo automático dele.
 
-**O motor de voz é uma cópia.** A síntese, a reprodução, as configurações e os serviços de voz são copiados byte a byte do voice-recap por `node tools/sync-engine.mjs <pasta do repositório do voice-recap>`, que também grava `skills/tell-me-out-loud/scripts/engine-manifest.json` (a versão de origem e um sha256 de cada arquivo). Um teste falha se um arquivo copiado for editado à mão. Melhorias do motor entram primeiro no voice-recap e depois são copiadas para cá. As mensagens (`lib/i18n.mjs`), a linha de comando (`lib/cli.mjs`) e o script de entrada são próprios deste projeto.
+**O motor de voz é uma cópia.** A síntese, a reprodução, as configurações e os serviços de voz são copiados byte a byte do voice-recap por `node tools/sync-engine.mjs <pasta do repositório do voice-recap>`, que também grava `skills/tell-me-out-loud/scripts/engine-manifest.json` (a versão de origem e um sha256 de cada arquivo). Um teste falha se um arquivo copiado for editado à mão. Melhorias do motor entram primeiro no voice-recap e depois são copiadas para cá (esta versão precisa do motor do voice-recap 0.5.0). As mensagens (`lib/i18n.mjs`), a linha de comando (`lib/cli.mjs`) e o script de entrada são próprios deste projeto.
 
 **Limites.** Até 6.000 caracteres (uns 5 a 6 minutos) por pedido; textos mais longos são encurtados pelo agente ou lidos em partes.
 
-**Chaves como variáveis de ambiente.** No lugar do arquivo `keys.env`, dá para definir `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (ou `GOOGLE_APPLICATION_CREDENTIALS`, o caminho de um arquivo JSON de conta de serviço), `MISTRAL_API_KEY` ou `XAI_API_KEY`. O arquivo vence. O `config show` diz de onde vem cada chave.
+**Chaves como variáveis de ambiente.** No lugar do arquivo `keys.env`, dá para definir `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (ou `GOOGLE_APPLICATION_CREDENTIALS`, o caminho de um arquivo JSON de conta de serviço), `MISTRAL_API_KEY` ou `XAI_API_KEY`. O arquivo vence. O `config show` diz de onde vem cada chave. Um servidor local que pede chave usa a `LOCAL_TTS_API_KEY` (opcional).
 
 **Comandos.** `node skills/tell-me-out-loud/scripts/tell-me-out-loud.mjs <comando>`:
 
@@ -169,7 +245,8 @@ Depois abra uma nova sessão do Claude Code (ou rode `/reload-plugins` numa já 
 | `repeat` | toca de novo o último pedido, sem nova síntese |
 | `stop` | para o áudio |
 | `voices [--provider p] [--lang xx]` | lista as vozes |
-| `config show` / `config set <campo> <valor>` | mostra ou muda a configuração (a chave aparece só como configured ou missing) |
+| `config show` / `config set <campo> <valor>` | mostra ou muda a configuração (a chave aparece só como configured ou missing; o endereço e o modelo da voz local são `local.url` e `local.model`, e o comando do programa local nunca aparece) |
+| `config detect-local` | procura um servidor de voz local no endereço de costume e não salva nada |
 | `key <provedor> [--lang xx]` | abre o `keys.env` no seu editor |
 | `test [--provider p] [--lang xx]` | fala uma frase de teste |
 

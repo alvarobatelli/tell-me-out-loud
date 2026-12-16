@@ -66,6 +66,7 @@ And to control it:
 | "Which voices are there in Portuguese?" | It lists a few and you pick one. |
 | "Talk a bit faster." | Changes the speed. |
 | "Back to the normal voice." | Goes back to the voice of your computer. |
+| "Use my Kokoro." / "Use my local voice." | Uses a voice that already runs on your computer (see "Already running Kokoro or another local voice?"). |
 
 ## News briefing
 
@@ -122,10 +123,85 @@ If a service fails (no credit, no internet, a wrong key), it reads with the voic
 | ElevenLabs | experimental | small | Best audio quality. |
 | Mistral | experimental | no | Paid, the cheapest of the paid ones. |
 | xAI | experimental | not confirmed | Inexpensive. |
+| Local voice (Kokoro and others) | new in 0.2.0 | free, no key | Runs on your computer, works offline, the text never leaves it. See "Already running Kokoro or another local voice?". |
 
 Prices and free plans change: check each service's page. **Experimental** means it was built from the service's documentation and tested without internet, but not yet with a real key; if it fails, tell-me-out-loud falls back to your computer's voice.
 
-**Privacy.** With any service other than your computer's voice, the text is sent to that service. If what you ask to hear looks private (an e-mail, a personal document), your agent warns you once and offers the computer's voice. It never reads out keys, passwords or document numbers. Every request is also saved as an audio file on your own computer, in the folder `.voice-recap/out-loud` inside your user folder; the last 5 are kept. To delete them, delete that `out-loud` folder.
+**Privacy.** With any service other than your computer's voice or a local voice, the text is sent to that service. If what you ask to hear looks private (an e-mail, a personal document), your agent warns you once and offers the computer's voice. It never reads out keys, passwords or document numbers. Every request is also saved as an audio file on your own computer, in the folder `.voice-recap/out-loud` inside your user folder; the last 5 are kept. To delete them, delete that `out-loud` folder.
+
+## Already running Kokoro or another local voice?
+
+If you already have a voice running on your own computer, tell-me-out-loud can use it. It is free, needs no key, works offline (no internet needed) and the text never leaves your computer. This works with Kokoro and with any other local text-to-speech (local TTS) that can make a sound file, such as Piper. It shares the voice settings with voice-recap: if you set up a local voice in one, the other uses it too.
+
+**Option A: a server (the easy way).** Many local voices run as a small server on your computer. For Kokoro, one command starts it (Docker needed; use the `-gpu` image with `--gpus all` if you have an Nvidia card):
+
+```bash
+docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+Then tell your agent: **"use my Kokoro"**. It looks for the server by itself (`config detect-local`), switches the voice service to `local-server`, asks which voice you like (for example `pf_dora` in Portuguese) and plays a test. Any local server that speaks the same language as OpenAI's voice API works; the default address is `http://127.0.0.1:8880/v1`.
+
+**Option B: your own script.** If you have the Python package `kokoro-onnx` (the model file `.onnx` and the voices file `.bin`), save this small adapter as `kokoro_adapter.py`:
+
+```python
+"""Adapter for the kokoro-onnx package (works with tell-me-out-loud and voice-recap).
+
+Usage: python kokoro_adapter.py <model.onnx> <voices.bin>
+Reads one JSON request per line on stdin, writes a WAV file, answers "ok".
+"""
+import json
+import sys
+import wave
+
+import numpy as np
+from kokoro_onnx import Kokoro
+
+kokoro = Kokoro(sys.argv[1], sys.argv[2])  # loaded once
+
+
+def say(text):
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+for raw in sys.stdin.buffer:
+    try:
+        req = json.loads(raw.decode("utf-8"))
+        samples, rate = kokoro.create(
+            req["text"],
+            voice=req.get("voice") or "af_heart",
+            speed=float(req.get("speed") or 1.0),
+            lang=(req.get("lang") or "en-us").lower(),
+        )
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
+        with wave.open(req["out"], "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(rate)
+            wav.writeframes(pcm.tobytes())
+        say("ok")
+    except Exception as exc:
+        say("error: " + str(exc).replace("\n", " ")[:300])
+```
+
+Then ask your agent to use it. It shows you the exact command and waits for your yes before writing it into `config.json` (the `.voice-recap` folder in your user folder), like this:
+
+```json
+{
+  "provider": "local-command",
+  "local": {
+    "command": ["/path/to/python", "/path/to/kokoro_adapter.py", "/path/to/model.onnx", "/path/to/voices.bin"]
+  }
+}
+```
+
+Use the full path of `python` itself (`python.exe` on Windows). `.bat` and `.cmd` files are refused on Windows. Then pick a voice, for example `voices.local-command.pt-BR pf_dora`.
+
+**Another voice (Piper, your own tool)?** Any program works if it follows three rules. tell-me-out-loud starts it once per speech and, for each part of the text, writes one line of JSON to its standard input: `{"text": "...", "out": "/path/file.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. The program writes a WAV file at `out` and prints one line: `ok` (or `error: <reason>`). When its input closes, it exits.
+
+**Server with a key.** If your local server asks for a key, put it in `LOCAL_TTS_API_KEY` (same way as the other keys: file `keys.env` or an environment variable). Most local servers do not need one.
+
+**Known limit.** With a local voice, the speech starts only after the whole text is made. On a computer without a graphics card, a long news briefing (about 2 minutes of audio) can take about a minute and a half to be ready. Starting to play sooner is planned for the next version of the voice engine. To go back, say "back to the normal voice" (or name any other voice service).
 
 ## Works great with voice-recap
 
@@ -155,11 +231,11 @@ Then start a new Claude Code session (or run `/reload-plugins` in an open one).
 
 **Shared settings folder.** Settings and keys live in `~/.voice-recap` (set `VOICE_RECAP_HOME` to use another folder), the same folder voice-recap uses, so one setup serves both. The recordings of tell-me-out-loud go to the subfolder `out-loud` (the last 5 requests, whatever `keep_audio` says for voice-recap, which is never changed) and "say it again" plays the last request of this project, never the last summary of voice-recap. Every spoken request also writes `spoke.json`, so voice-recap 0.4.0 or newer does not interrupt a long reading with its own automatic summary.
 
-**The voice engine is a copy.** Speech, playback, settings and the voice services are copied byte for byte from voice-recap by `node tools/sync-engine.mjs <folder of the voice-recap repository>`, which also writes `skills/tell-me-out-loud/scripts/engine-manifest.json` (the source version and a sha256 for each file). A test fails if a copied file is edited by hand. Improvements to the engine go into voice-recap first, then are copied here. The messages (`lib/i18n.mjs`), the command line (`lib/cli.mjs`) and the entry script are this project's own.
+**The voice engine is a copy.** Speech, playback, settings and the voice services are copied byte for byte from voice-recap by `node tools/sync-engine.mjs <folder of the voice-recap repository>`, which also writes `skills/tell-me-out-loud/scripts/engine-manifest.json` (the source version and a sha256 for each file). A test fails if a copied file is edited by hand. Improvements to the engine go into voice-recap first, then are copied here (this version needs the engine of voice-recap 0.5.0). The messages (`lib/i18n.mjs`), the command line (`lib/cli.mjs`) and the entry script are this project's own.
 
 **Limits.** Up to 6,000 characters (about 5 to 6 minutes) per request; longer texts are shortened by the agent or read in parts.
 
-**Keys as environment variables.** Instead of the `keys.env` file you can set `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (or `GOOGLE_APPLICATION_CREDENTIALS`, the path of a service account JSON file), `MISTRAL_API_KEY` or `XAI_API_KEY`. The key file wins. `config show` says where each key comes from.
+**Keys as environment variables.** Instead of the `keys.env` file you can set `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `MINIMAX_API_KEY`, `GOOGLE_API_KEY` (or `GOOGLE_APPLICATION_CREDENTIALS`, the path of a service account JSON file), `MISTRAL_API_KEY` or `XAI_API_KEY`. The key file wins. `config show` says where each key comes from. A local server that asks for a key uses `LOCAL_TTS_API_KEY` (optional).
 
 **Commands.** `node skills/tell-me-out-loud/scripts/tell-me-out-loud.mjs <command>`:
 
@@ -169,7 +245,8 @@ Then start a new Claude Code session (or run `/reload-plugins` in an open one).
 | `repeat` | plays the last request again, with no new synthesis |
 | `stop` | stops the audio |
 | `voices [--provider p] [--lang xx]` | lists voices |
-| `config show` / `config set <field> <value>` | shows or changes the settings (keys show only as configured or missing) |
+| `config show` / `config set <field> <value>` | shows or changes the settings (keys show only as configured or missing; the local voice address and model are `local.url` and `local.model`, and the local program command is never shown) |
+| `config detect-local` | looks for a local voice server at the usual address and saves nothing |
 | `key <provider> [--lang xx]` | opens `keys.env` in your editor |
 | `test [--provider p] [--lang xx]` | speaks a test phrase |
 

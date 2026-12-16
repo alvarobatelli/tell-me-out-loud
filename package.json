@@ -1,6 +1,6 @@
 {
   "name": "tell-me-out-loud",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Your coding agent reads anything out loud: news, research, answers. Ask and listen.",
   "type": "module",
   "license": "MIT",

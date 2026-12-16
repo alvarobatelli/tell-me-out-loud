@@ -1,6 +1,6 @@
 ---
 name: tell-me-out-loud
-description: Use when the person asks to hear something out loud ("tell me out loud", "read it out loud", "say it out loud", "read this aloud", "diga em voz alta", "fala alto", "lê em voz alta", "me conta em voz alta"), for example the latest news about a topic out loud, the result of a search or of research, an answer, or a text they paste. Also when they ask to hear the last thing again ("say it again", "repete", "fala de novo"), to stop the audio, or to change how it sounds (voice, speaking service such as MiniMax or Google, speed, key). Asking for a spoken summary of the work the agent just did is for the voice-recap skill, not this one. A question asked in text ("what is the news about X?") gets an answer in text. Finishing a task or answering is not a request for audio, so never use this skill on your own.
+description: Use when the person asks to hear something out loud ("tell me out loud", "read it out loud", "say it out loud", "read this aloud", "diga em voz alta", "fala alto", "lê em voz alta", "me conta em voz alta"), for example the latest news about a topic out loud, the result of a search or of research, an answer, or a text they paste. Also when they ask to hear the last thing again ("say it again", "repete", "fala de novo"), to stop the audio, or to change how it sounds (voice, speaking service such as MiniMax or Google, speed, key), or when they want a voice that already runs on their computer ("use my Kokoro", "use my local voice", "usa o meu Kokoro", "usa a minha voz local"). Asking for a spoken summary of the work the agent just did is for the voice-recap skill, not this one. A question asked in text ("what is the news about X?") gets an answer in text. Finishing a task or answering is not a request for audio, so never use this skill on your own.
 allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/scripts/tell-me-out-loud.mjs" *)
 ---
 
@@ -35,7 +35,7 @@ In PowerShell pipe a here-string instead (`@'` newline text newline `'@ | node .
 
 The audio plays in the background: do not wait for it and do not run it again. `speak` also accepts `--provider <service>` and `--voice <voice>` to try something for this one request without saving it.
 
-The script accepts up to 6,000 characters (about 5 to 6 minutes of audio) in one request. A text over 1,500 characters is made in parts and played as one audio with one voice, so give the command a time limit of 3 minutes (in Claude Code, `timeout: 180000` on the Bash call). If the audio takes more than a few seconds to prepare, tell the person in the chat: "Preparing the audio".
+The script accepts up to 6,000 characters (about 5 to 6 minutes of audio) in one request. A text over 1,500 characters is made in parts and played as one audio with one voice, so give the command a time limit of 3 minutes (in Claude Code, `timeout: 180000` on the Bash call). If the audio takes more than a few seconds to prepare, tell the person in the chat: "Preparing the audio". With a local voice (see "Local voice") on a computer with no graphics card, a long news briefing can take about a minute and a half before it starts, so keep the `timeout: 180000` for any text over 1,500 characters and say "Preparing the audio"; for a text near the 6,000-character limit use `timeout: 600000`.
 
 ## Write for the ear
 
@@ -75,7 +75,7 @@ Only when the person asks for it ("read it exactly", "palavra por palavra", "lê
 
 ## Privacy
 
-With any voice service other than the computer's own voice, the text is sent to that service. If the content looks private (an e-mail, a personal document) and the voice is online, tell the person once that the text goes to the voice service and offer the computer's voice (`--provider system`). Never speak a key, a password or a document number. Leave out names of customers or other people and e-mail addresses unless the person needs them spoken.
+With an online voice service, the text is sent to that service. The computer's own voice and a local voice (`local-server`, `local-command`) keep the text on the computer. If the content looks private (an e-mail, a personal document) and the voice is online, tell the person once that the text goes to the voice service and offer the computer's voice (`--provider system`). Never speak a key, a password or a document number. Leave out names of customers or other people and e-mail addresses unless the person needs them spoken.
 
 ## Language
 
@@ -110,10 +110,11 @@ Pausing in the middle and resuming are not offered: "stop" and "say it again" co
 
 The settings and keys are **shared with voice-recap** (the same folder, `~/.voice-recap`, or `VOICE_RECAP_HOME`): someone who set up one of them has the other ready. The recordings of this skill live in their own subfolder, and only the last 5 requests are kept.
 
-Voice services: `system` (the voice of the computer, default, no key), `minimax`, `google`, `gemini`, `elevenlabs`, `mistral`, `xai`. Gemini, ElevenLabs, Mistral and xAI are experimental (not tested with a real key yet).
+Voice services: `system` (the voice of the computer, default, no key), `minimax`, `google`, `gemini`, `elevenlabs`, `mistral`, `xai`. Gemini, ElevenLabs, Mistral and xAI are experimental (not tested with a real key yet). Two more run on the person's own computer, free and with no key: `local-server` and `local-command` (see "Local voice").
 
 | The person says | You do |
 |---|---|
+| "use my Kokoro" / "use my local voice" / "usa o meu Kokoro" / "usa a minha voz local" | Follow "Local voice" below. |
 | "I want the MiniMax voice" (any online service) | Follow "Add a key" below, then choose a voice and test. |
 | "which voices are there?" | `<cmd> voices --provider <service> --lang <code>`; offer two or three, voices of that language come first. |
 | "use this voice" | `<cmd> config set voices.<service>.<lang> <voice id>` then `<cmd> test --lang <code>`. |
@@ -135,6 +136,20 @@ Where to get a key: minimax https://platform.minimax.io/user-center/basic-inform
 
 If the person pastes a key into the chat anyway: do not use or repeat it. Say it is now in the chat history, so they should create a new key at the service and replace it with the steps above. Never read `keys.env` and never print environment variables.
 
+### Local voice (one that already runs on the computer)
+
+For a person who already has Kokoro or another voice running on their own computer. It is free, needs no key, works without internet, and the text never leaves the computer. You install nothing and start nothing: you only point this skill at what they have.
+
+1. Run `<cmd> config detect-local`. It looks only at the usual address (`127.0.0.1` port 8880, where Kokoro-FastAPI listens) and saves nothing.
+2. **Found a server:** `<cmd> config set provider local-server`. Look at the voices with `<cmd> voices --lang <code>`, let the person pick, save it with `<cmd> config set voices.local-server.<lang> <voice id>` (Kokoro: `pf_dora` for pt-BR, `af_heart` for English), then `<cmd> test --lang <code>`. A server on another port of this same computer: `<cmd> config set local.url http://localhost:<port>/v1`, and `<cmd> config set local.model <name>` if its model is not called `kokoro`. A server on another machine is refused by `config set` on purpose; only edit `config.json` for it if the person asks for it by name.
+3. **Found nothing:** ask whether their voice is a server (and at which address) or a program (and which one). A server: step 2. A program: step 4.
+4. **A program (`local-command`):** it must follow this contract. The skill starts it once per speech, with no shell. For each part it writes one line of JSON on the program's standard input, in UTF-8: `{"text": "...", "out": "<a .wav file>", "voice": "...", "lang": "pt-BR", "speed": 1}`. The program writes the WAV to the file in `out` and answers with one line on its standard output: `ok`, or `error: <reason>`. Other lines are ignored. When its input closes, it ends. On Windows point to the program itself (`python.exe`), never to a `.bat` or `.cmd` file.
+   - Show the person the exact `local.command` you are about to save: a list whose first item is the full path of the program and whose other items are its arguments (for example `["<full path of the program>", "<full path of the adapter script>"]`). Say what it will run, and ask for a clear yes. Wait for that answer: never write it on your own. Only after a clear yes, edit `config.json` in the settings folder (`.voice-recap` in the home folder) and add `"local": { "command": [ ... ] }`, keeping the other fields. Never save this command without that yes, and never through `config set`: it refuses on purpose, because the command is a program that will run.
+   - Then `<cmd> config set provider local-command`, save the voice the program expects with `<cmd> config set voices.local-command.<lang> <voice id>` if it needs one, and `<cmd> test --lang <code>`.
+5. With a local voice a long text is slow to start (see "Run the script" for the timeouts). The speech starts only after the whole text is made.
+6. Going back: `<cmd> config set provider system` (the normal voice of the computer), or another service the person already set up.
+7. If a local voice does not answer, the computer's voice speaks instead and a note says why. Check the server or the program is running, and `<cmd> config detect-local` again.
+
 ## When something fails
 
 There are two cases. **A failure** prints a plain sentence and exits with code 1. **A fall back** exits with code 0: the online service failed but the computer's voice spoke instead, and notes follow the first line (what went wrong, what was used instead). A success with notes is not a plain success: always pass the notes on to the person, in your own plain words, and fix the cause the same way. In both cases include the text in the chat. The sentences below tell you what to do:
@@ -149,6 +164,7 @@ There are two cases. **A failure** prints a plain sentence and exits with code 1
 | no voice installed (Linux) | Install `espeak-ng` (for example `sudo apt install espeak-ng`). |
 | a voice service says it is switched off or needs billing (Google) | Not a key problem: tell the person to turn on the Text-to-Speech API and billing in their Google Cloud project (the message has the link); do not replace the key. |
 | the service is busy ("too many requests") | Say to wait a minute and try again; it is not a credit problem. |
+| the local voice program is not set up right / did not answer (`local-server`, `local-command`) | `<cmd> config detect-local`; check the server or the program is running and the saved command is right ("Local voice"); if it cannot be fixed now, `<cmd> config set provider system`. |
 | setting not valid / not understood | `<cmd> config show`, then fix it with `config set`. |
 | "Something went wrong" | An error nobody expected. Run `<cmd> test --provider system`: if that works, go back to the computer voice with `config set provider system` and give the content as text; if it also fails, give it as text only and tell the person plainly that the audio is not working. |
 | `node: command not found` | This skill needs Node.js 18 or newer (nodejs.org). Say so and give the content as text only. |
