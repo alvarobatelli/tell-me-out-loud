@@ -1,7 +1,7 @@
 {
   "name": "tell-me-out-loud",
   "description": "Your coding agent reads anything out loud: news, research, answers. Ask and listen.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": { "name": "alvarobatelli" },
   "license": "MIT",
   "keywords": ["voice", "tts", "text-to-speech", "read-aloud", "news", "accessibility"]

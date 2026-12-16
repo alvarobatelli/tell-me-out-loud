@@ -174,11 +174,11 @@ Use o caminho completo do próprio `python` (`python.exe` no Windows). Arquivos 
 
 ### Outras vozes locais
 
-**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O tell-me-out-loud o inicia uma vez por fala e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
+**Outra voz (Piper, uma ferramenta sua)?** Qualquer programa serve se seguir três regras. O tell-me-out-loud o inicia uma vez por fala (um texto longo o inicia uma segunda vez, para o resto) e, para cada trecho do texto, escreve uma linha de JSON na entrada padrão dele: `{"text": "...", "out": "/caminho/arquivo.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. O programa grava um arquivo WAV em `out` e imprime uma linha: `ok` (ou `error: <motivo>`). Quando a entrada fecha, ele termina.
 
 **Servidor com chave.** Se o seu servidor local pede chave, coloque-a em `LOCAL_TTS_API_KEY` (do mesmo jeito das outras chaves: arquivo `keys.env` ou variável de ambiente). A maioria dos servidores locais não pede.
 
-**Limite conhecido.** Com voz local, a fala só começa depois que o texto inteiro é gerado. Num computador sem placa de vídeo, um boletim de notícias longo (uns 2 minutos de áudio) pode levar cerca de um minuto e meio para ficar pronto. Começar a tocar mais cedo está previsto para a próxima versão do motor de voz. Para voltar, diga "volta para a voz normal" (ou cite outro serviço de voz).
+**Textos longos.** Com voz local, um texto longo começa a ser falado quando a primeira parte fica pronta (um boletim de notícias de 2 minutos, uns 15 a 45 segundos num notebook sem placa de vídeo), e o resto é gerado enquanto toca. Pode haver uma pausa curta entre as partes quando o computador gera a voz mais devagar do que ela fala, e com um programa (não um servidor) mais alguns segundos depois da primeira parte, porque o programa começa de novo para o resto. Para voltar, diga "volta para a voz normal" (ou cite outro serviço de voz).
 
 ## Usar uma voz melhor (colocar uma chave)
 

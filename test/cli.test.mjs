@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run as runCli } from "../skills/tell-me-out-loud/scripts/lib/cli.mjs";
 import { t } from "../skills/tell-me-out-loud/scripts/lib/i18n.mjs";
+import { splitGrowing } from "../skills/tell-me-out-loud/scripts/lib/split.mjs";
 import { pcmToWav } from "../skills/tell-me-out-loud/scripts/lib/wav.mjs";
 import { PROVIDERS } from "../skills/tell-me-out-loud/scripts/providers/index.mjs";
 import { fakeFetch, json, status } from "./fake-fetch.mjs";
@@ -379,4 +380,57 @@ test("detect-local saves nothing", async () => {
   assert.equal(existsSync(join(h, "config.json")), false);
   assert.deepEqual(readdirSync(h), []);
   cleanup(h);
+});
+
+// ---- a long text with a local voice starts speaking early ----
+
+const STREAM_ENV = { TOL_TEST_STREAM: "1", LOCAL_TTS_API_KEY: "" };
+const longText = Array.from({ length: 12 }, (_, i) => `Sentence number ${i} ${"x".repeat(80)}.`).join(" ");
+
+test("speak prints started_streaming for a long local text, and played for a short one", () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "config.json"), JSON.stringify({ provider: "local-server" }));
+  const long = run(h, ["speak", "--lang", "en"], { input: longText, env: STREAM_ENV });
+  assert.equal(long.status, 0, long.stderr);
+  const parts = splitGrowing(longText).length;
+  assert.ok(parts > 1);
+  assert.equal(long.stdout.split("\n")[0], t("en", "started_streaming", { chars: longText.length, provider: "local-server", voice: "default", parts }));
+  const last = JSON.parse(readFileSync(join(h, "out-loud", "last.json"), "utf8"));
+  assert.equal(last.inProgress, true);
+  assert.ok(!existsSync(join(h, "recaps", "last.json")), "voice-recap's own folder is not touched");
+  const short = run(h, ["speak", "--lang", "en"], { input: "Done. All good.", env: STREAM_ENV });
+  assert.equal(short.status, 0, short.stderr);
+  assert.equal(short.stdout.split("\n")[0], t("en", "played", { chars: 15, provider: "local-server", voice: "default" }));
+  cleanup(h);
+});
+
+test("repeat prints still_speaking during a stream, and plays what was made after it", () => {
+  const h = tmpHome();
+  writeFileSync(join(h, "config.json"), JSON.stringify({ provider: "local-server" }));
+  assert.equal(run(h, ["speak", "--lang", "en"], { input: longText, env: STREAM_ENV }).status, 0);
+  const during = run(h, ["repeat"], { env: STREAM_ENV });
+  assert.equal(during.status, 0, during.stderr);
+  assert.equal(during.stdout.trim(), t("en", "still_speaking"));
+  // after a "stop" the runner is gone (the fake looks for pid 7 only)
+  const lastFile = join(h, "out-loud", "last.json");
+  const last = JSON.parse(readFileSync(lastFile, "utf8"));
+  writeFileSync(lastFile, JSON.stringify({ ...last, runner: { pid: 8, started: 1000 } }));
+  writeFileSync(join(h, "out-loud", "stream-note.json"), JSON.stringify({ part: 2, parts: 4, detail: "the local server did not answer" }));
+  const after = run(h, ["repeat"], { env: STREAM_ENV });
+  assert.equal(after.status, 0, after.stderr);
+  assert.deepEqual(after.stdout.trim().split("\n"), [t("en", "repeated"), t("en", "stream_stopped", { part: 2, parts: 4, detail: "the local server did not answer" })]);
+  cleanup(h);
+});
+
+test("the new messages exist in en and pt with the same placeholders", () => {
+  for (const key of ["started_streaming", "stream_stopped", "still_speaking"]) {
+    assert.notEqual(t("en", key), key);
+    assert.notEqual(t("pt", key), key);
+  }
+  assert.equal(t("en", "started_streaming", { chars: 5, provider: "p", voice: "v", parts: 3 }), "Started speaking (5 characters with p, voice: v). The rest is still being made (3 parts).");
+  assert.equal(t("pt", "started_streaming", { chars: 5, provider: "p", voice: "v", parts: 3 }), "Comecei a falar (5 caracteres com p, voz: v). O resto segue sendo gerado (3 partes).");
+  assert.equal(t("en", "still_speaking"), 'Still speaking. Say "stop" first, or wait until it ends.');
+  assert.equal(t("pt", "still_speaking"), 'Ainda estou falando. Diga "para" antes, ou espere terminar.');
+  assert.equal(t("en", "stream_stopped", { part: 3, parts: 5, detail: "x" }), "The last speech stopped at part 3 of 5: x");
+  assert.equal(t("pt", "stream_stopped", { part: 3, parts: 5, detail: "x" }), "A última fala parou na parte 3 de 5: x");
 });

@@ -78,14 +78,17 @@ test("the skill names the local voice journey and keeps the description short en
   assert.match(body, /timeout: 180000/);
 });
 
-test("version 0.2.0 in package.json, plugin.json and the changelog", () => {
+test("version 0.3.0 in package.json, plugin.json and the changelog, with the 0.2.0 section kept", () => {
   const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-  assert.equal(JSON.parse(read("../package.json")).version, "0.2.0");
-  assert.equal(JSON.parse(read("../.claude-plugin/plugin.json")).version, "0.2.0");
+  assert.equal(JSON.parse(read("../package.json")).version, "0.3.0");
+  assert.equal(JSON.parse(read("../.claude-plugin/plugin.json")).version, "0.3.0");
   const log = read("../CHANGELOG.md");
+  assert.match(log, /^## \[0\.3\.0\] - 2026-12-15$/m);
   assert.match(log, /^## \[0\.2\.0\] - 2026-12-15$/m);
+  assert.ok(log.indexOf("## [0.3.0]") < log.indexOf("## [0.2.0]"));
   assert.ok(log.indexOf("## [0.2.0]") < log.indexOf("## [0.1.0]"));
   assert.doesNotMatch(log, DASHES);
+  assert.ok(log.slice(log.indexOf("## [0.3.0]"), log.indexOf("## [0.2.0]")).includes("voice-recap 0.5.1"));
   const section = log.slice(log.indexOf("## [0.2.0]"), log.indexOf("## [0.1.0]"));
   for (const word of ["local-server", "local-command", "detect-local", "LOCAL_TTS_API_KEY", "voice-recap 0.5.0"]) assert.ok(section.includes(word), word);
 });

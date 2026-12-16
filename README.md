@@ -174,11 +174,11 @@ Use the full path of `python` itself (`python.exe` on Windows). `.bat` and `.cmd
 
 ### Other local voices
 
-**Another voice (Piper, your own tool)?** Any program works if it follows three rules. tell-me-out-loud starts it once per speech and, for each part of the text, writes one line of JSON to its standard input: `{"text": "...", "out": "/path/file.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. The program writes a WAV file at `out` and prints one line: `ok` (or `error: <reason>`). When its input closes, it exits.
+**Another voice (Piper, your own tool)?** Any program works if it follows three rules. tell-me-out-loud starts it once per speech (a long text starts it a second time, for the rest) and, for each part of the text, writes one line of JSON to its standard input: `{"text": "...", "out": "/path/file.wav", "voice": "...", "lang": "pt-BR", "speed": 1.0}`. The program writes a WAV file at `out` and prints one line: `ok` (or `error: <reason>`). When its input closes, it exits.
 
 **Server with a key.** If your local server asks for a key, put it in `LOCAL_TTS_API_KEY` (same way as the other keys: file `keys.env` or an environment variable). Most local servers do not need one.
 
-**Known limit.** With a local voice, the speech starts only after the whole text is made. On a computer without a graphics card, a long news briefing (about 2 minutes of audio) can take about a minute and a half to be ready. Starting to play sooner is planned for the next version of the voice engine. To go back, say "back to the normal voice" (or name any other voice service).
+**Long texts.** With a local voice, a long text starts speaking after its first part is ready (a 2-minute news briefing, about 15 to 45 seconds on a laptop without a graphics card), and the rest is made while it plays. There can be a short pause between parts when the computer makes the voice slower than it speaks, and with a program (not a server) a few seconds more after the first part, because the program starts again for the rest. To go back, say "back to the normal voice" (or name any other voice service).
 
 ## Use a nicer voice (add a key)
 

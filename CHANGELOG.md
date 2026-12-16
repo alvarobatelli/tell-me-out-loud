@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-15
+
+### Changed
+
+- A local voice starts speaking after the first part of a long text (over 300 characters); the rest is made while it plays. "Stop" stops the whole speech, "repeat" plays what was made. The voice engine is a checked copy of voice-recap 0.5.1 (this version needs it).
+
+### Added
+
+- Messages for a speech that stopped at a part, and for repeat during a speech.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

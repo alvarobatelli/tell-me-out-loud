@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SCRIPTS = join(ROOT, "skills", "tell-me-out-loud", "scripts");
 const manifest = JSON.parse(readFileSync(join(SCRIPTS, "engine-manifest.json"), "utf8"));
 
-const LIB_ENGINE = ["config", "deadline", "editor", "play", "play-runner", "proc", "quiet", "speak", "split", "voices", "wav", "which"].map((n) => `lib/${n}.mjs`);
+const LIB_ENGINE = ["config", "deadline", "editor", "play", "play-runner", "proc", "quiet", "speak", "split", "stream", "stream-runner", "voices", "wav", "which"].map((n) => `lib/${n}.mjs`);
 
 function walk(dir) {
   const out = [];
@@ -62,10 +62,10 @@ test("every relative import resolves", () => {
   assert.ok(checked > 20, "the import check found almost nothing: is the pattern broken?");
 });
 
-test("engine version is at least 0.5.0", () => {
+test("engine version is at least 0.5.1", () => {
   assert.equal(manifest.source, "voice-recap");
-  const [maj, min] = String(manifest.version).split(".").map(Number);
-  assert.ok(maj > 0 || min >= 5, `engine version ${manifest.version} is older than 0.5.0`);
+  const [maj, min, patch] = String(manifest.version).split(".").map(Number);
+  assert.ok(maj > 0 || min > 5 || (min === 5 && patch >= 1), `engine version ${manifest.version} is older than 0.5.1`);
 });
 
 test("the manifest lists the message keys of the engine's source, sorted", () => {

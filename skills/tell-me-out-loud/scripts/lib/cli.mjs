@@ -61,9 +61,10 @@ async function readStdin() {
 const out = (s) => process.stdout.write(s + "\n");
 const fail = (s) => { process.stderr.write(s + "\n"); process.exitCode = 1; };
 
-// First line says what really happened (spoken, or only recorded), then the notes.
+// First line says what really happened (spoken, started speaking, or only recorded), then the notes.
 function report(lang, r) {
-  out(t(lang, r.played ? "played" : "not_played", { chars: r.chars, provider: r.provider, voice: r.voice }));
+  const key = r.streaming ? "started_streaming" : r.played ? "played" : "not_played";
+  out(t(lang, key, { chars: r.chars, provider: r.provider, voice: r.voice, parts: r.parts }));
   for (const n of r.notes) out(n);
 }
 
@@ -71,6 +72,9 @@ function report(lang, r) {
 const say = (text, lang, cfg, flags, rt) => speak({
   text, lang, cfg: { ...withOverrides(cfg, flags), keep_audio: KEEP_AUDIO },
   providers: rt.providers, play: rt.play, store: STORE,
+  // What a test hands in to keep a long local speech from starting a real runner. Undefined means
+  // the real one, because speak() has a default for each.
+  stop: rt.stop, canPlay: rt.canPlay, startStream: rt.startStream,
 });
 
 async function cmdSpeak(cfg, flags, rt) {
@@ -150,12 +154,13 @@ async function cmdRepeat(cfg, rt) {
   const lang = cfg.language !== "auto" ? cfg.language : "en";
   let r;
   try {
-    r = await repeat({ store: STORE, play: rt.play });
+    r = await repeat({ store: STORE, play: rt.play, inspect: rt.inspect, lang });
   } catch (e) {
-    if (e instanceof SpeakError && e.msgKey === "nothing_to_repeat") return out(t(lang, "nothing_to_repeat"));
+    if (e instanceof SpeakError && (e.msgKey === "nothing_to_repeat" || e.msgKey === "still_speaking")) return out(t(lang, e.msgKey));
     throw e;
   }
   out(t(lang, r.played ? "repeated" : "no_player", { file: r.file }));
+  for (const n of r.notes) out(n);
 }
 
 async function cmdTest(cfg, flags, rt) {
