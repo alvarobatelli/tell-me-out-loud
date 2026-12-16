@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copies the voice engine from a voice-recap checkout (0.4.0 or newer), exactly as git stores it, and writes
+// Copies the voice engine from a voice-recap checkout (0.5.0 or newer), exactly as git stores it, and writes
 // the manifest that test/engine.test.mjs checks. This is the only way engine files change here.
 //   node tools/sync-engine.mjs <folder of the voice-recap repository>
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const MIN_VERSION = [0, 4, 0];
+const MIN_VERSION = [0, 5, 0];
 const LIB_FILES = ["config", "deadline", "editor", "play", "play-runner", "proc", "quiet", "speak", "split", "voices", "wav", "which"].map((n) => `lib/${n}.mjs`);
 
 const HERE = dirname(fileURLToPath(import.meta.url));

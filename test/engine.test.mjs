@@ -62,10 +62,10 @@ test("every relative import resolves", () => {
   assert.ok(checked > 20, "the import check found almost nothing: is the pattern broken?");
 });
 
-test("engine version is at least 0.4.0", () => {
+test("engine version is at least 0.5.0", () => {
   assert.equal(manifest.source, "voice-recap");
   const [maj, min] = String(manifest.version).split(".").map(Number);
-  assert.ok(maj > 0 || min >= 4, `engine version ${manifest.version} is older than 0.4.0`);
+  assert.ok(maj > 0 || min >= 5, `engine version ${manifest.version} is older than 0.5.0`);
 });
 
 test("the manifest lists the message keys of the engine's source, sorted", () => {
